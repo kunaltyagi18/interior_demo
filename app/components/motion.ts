@@ -30,13 +30,12 @@ export function setupPageMotion(root: HTMLElement) {
     root.addEventListener("click", navigate);
 
     const splits = gsap.utils.toArray<HTMLElement>("[data-heading]", root).map((heading) => SplitText.create(heading, {
-      type: "words",
-      mask: "words",
+      type: "words,chars",
       autoSplit: true,
       onSplit(self) {
-        return gsap.from(self.words, {
-          duration: 0.74, yPercent: 108, rotate: 2, stagger: 0.026, ease,
-          scrollTrigger: { trigger: heading, start: "top 93%" },
+        return gsap.from(self.chars, {
+          duration: 0.55, x: 20, autoAlpha: 0, stagger: 0.019, ease: "power2.out",
+          scrollTrigger: { trigger: heading, start: "top 90%" },
         });
       },
     }));
@@ -56,11 +55,6 @@ export function setupPageMotion(root: HTMLElement) {
         .from(img, { scale: 1.16, xPercent: -4, duration: 1.3, ease }, 0);
       ScrollTrigger.create({ trigger: item, animation: reveal, start: "top 94%" });
     });
-
-    const parallax = gsap.utils.toArray<HTMLElement>("[data-parallax]", root);
-    parallax.forEach((image) => gsap.fromTo(image, { yPercent: -5 }, {
-      yPercent: 5, ease: "none", scrollTrigger: { trigger: image.parentElement, start: "top bottom", end: "bottom top", scrub: 0.5 },
-    }));
 
     const disposeHero = setupHero(root, lenis, ease);
     return () => {

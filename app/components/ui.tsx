@@ -31,13 +31,3 @@ export function Heading({ label, children }: { label: string; children: ReactNod
     </div>
   );
 }
-
-export function ProcessIcon({ index }: { index: number }) {
-  const paths = [
-    "M4 20h24M6 20V8h20v12M10 20v-6h12v6M10 10h4m4 0h4M4 24h24M8 24v3m16-3v3",
-    "M5 7h22v18H5zM5 13h22M11 7v18m8-12v12M19 19h8M8 4v3m16-3v3",
-    "M6 25h20M8 25l6-16h4l6 16M12 18h8M16 5v4M5 8l4 4m18-4-4 4",
-    "M8 27V5h16v22M5 27h22M11 27V8h10v19m-4-10h1M14 5V3h4v2",
-  ];
-  return <svg aria-hidden="true" width="52" height="52" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><path d={paths[index]} /></svg>;
-}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/hanken-grotesk/wght.css";
 import "./globals.css";
+import "./studio-sections.css";
 
 export const metadata: Metadata = {
   title: "Retro Interior Company — Old soul. New rooms.",
