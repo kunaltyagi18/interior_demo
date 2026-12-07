@@ -1,0 +1,226 @@
+import gsap from "gsap";
+import { CustomEase } from "gsap/CustomEase";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { SplitText } from "gsap/SplitText";
+import Lenis from "lenis";
+
+export function setupPageMotion(root: HTMLElement) {
+  gsap.registerPlugin(ScrollTrigger, CustomEase, SplitText);
+  const ease = CustomEase.create("studio-out", "0.22,0.61,0.28,1");
+  const media = gsap.matchMedia(root);
+
+  media.add("(prefers-reduced-motion: no-preference)", () => {
+    const lenis = new Lenis({ smoothWheel: true, lerp: 0.09 });
+    lenis.on("scroll", ScrollTrigger.update);
+    const tick = (seconds: number) => lenis.raf(seconds * 1000);
+    gsap.ticker.add(tick);
+
+    function navigate(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
+      const hash = event.target.closest("a")?.getAttribute("href");
+      const target = hash?.startsWith("#") && document.getElementById(hash.slice(1));
+      if (!hash || !target) return;
+      event.preventDefault();
+      if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+      lenis.scrollTo(target, { onComplete: () => {
+        if (event.detail === 0) target.focus({ preventScroll: true });
+      } });
+    }
+
+    root.addEventListener("click", navigate);
+
+    const splits = gsap.utils.toArray<HTMLElement>("[data-heading]", root).map((heading) => SplitText.create(heading, {
+      type: "words",
+      mask: "words",
+      autoSplit: true,
+      onSplit(self) {
+        return gsap.from(self.words, {
+          duration: 0.74, yPercent: 108, rotate: 2, stagger: 0.026, ease,
+          scrollTrigger: { trigger: heading, start: "top 93%" },
+        });
+      },
+    }));
+
+    gsap.utils.toArray<HTMLElement>("[data-rise]", root).forEach((item) => {
+      gsap.from(item, {
+        y: 27, opacity: 0, duration: 0.7, ease, delay: Number(item.dataset.rise) || 0,
+        scrollTrigger: { trigger: item, start: "top 95%" },
+      });
+    });
+
+    gsap.utils.toArray<HTMLElement>("[data-mask]", root).forEach((item) => {
+      const img = item.querySelector("img");
+      if (!img) return;
+      const reveal = gsap.timeline({ paused: true })
+        .from(item, { clipPath: "inset(0 100% 0 0)", duration: 0.9, ease }, 0)
+        .from(img, { scale: 1.16, xPercent: -4, duration: 1.3, ease }, 0);
+      ScrollTrigger.create({ trigger: item, animation: reveal, start: "top 94%" });
+    });
+
+    const parallax = gsap.utils.toArray<HTMLElement>("[data-parallax]", root);
+    parallax.forEach((image) => gsap.fromTo(image, { yPercent: -5 }, {
+      yPercent: 5, ease: "none", scrollTrigger: { trigger: image.parentElement, start: "top bottom", end: "bottom top", scrub: 0.5 },
+    }));
+
+    const disposeHero = setupHero(root, lenis, ease);
+    return () => {
+      disposeHero();
+      splits.forEach((split) => split.revert());
+      root.removeEventListener("click", navigate);
+      gsap.ticker.remove(tick);
+      lenis.destroy();
+    };
+  });
+
+  return () => media.revert();
+}
+
+const frameCount = 60;
+
+function setupHero(root: HTMLElement, lenis: Lenis, ease: gsap.EaseFunction) {
+  const hero = root.querySelector<HTMLElement>(".hero")!;
+  const loader = hero.querySelector<HTMLElement>(".loader")!;
+  const counter = loader.querySelector<HTMLElement>(".loader-percent")!;
+  const bar = loader.querySelector<HTMLElement>(".loader-fill")!;
+  const canvas = hero.querySelector<HTMLCanvasElement>(".hero-canvas")!;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) {
+    document.documentElement.classList.remove("motion-preflight", "motion-boot");
+    return () => {};
+  }
+
+  const preloading = window.scrollY < 5 && !window.location.hash && (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type !== "back_forward";
+  const mobile = window.matchMedia("(max-width: 767px)");
+  const playhead = { frame: 0 };
+  const progress = { value: 0 };
+  let frames: Array<HTMLImageElement | undefined> = [];
+  let batch = 0;
+  let drawn: HTMLImageElement | undefined;
+  let ready = !preloading;
+  let intro: gsap.core.Timeline | undefined;
+
+  function draw() {
+    const target = Math.round(playhead.frame);
+    let image = frames[target];
+    for (let distance = 1; !image && distance < frameCount; distance++) {
+      image = frames[target - distance] ?? frames[target + distance];
+    }
+    if (!image || image === drawn || !context) return;
+
+    if (canvas.width !== image.naturalWidth || canvas.height !== image.naturalHeight) {
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+    }
+    context.drawImage(image, 0, 0);
+    canvas.dataset.drawn = "true";
+    drawn = image;
+  }
+
+  function displayPercent() {
+    counter.textContent = Math.round(progress.value) + "%";
+    bar.style.transform = "scaleX(" + progress.value / 100 + ")";
+  }
+
+  function begin() {
+    if (ready) return;
+    ready = true;
+    draw();
+
+    intro = gsap.timeline({ onComplete: () => { loader.hidden = true; } });
+    intro.to(progress, { value: 100, duration: 0.22, ease: "power2.out", overwrite: true, onUpdate: displayPercent })
+      .to(loader, { yPercent: -100, duration: 0.8, ease }, 0.27)
+      .to(".hero-media", { clipPath: "inset(0 0 0% 0)", duration: 0.96, ease }, 0.42)
+      .to(".hero-header", { yPercent: 0, duration: 0.64, ease }, 0.55)
+      .to(".hero-line > span", { yPercent: 0, duration: 0.82, stagger: 0.085, ease }, 0.57)
+      .to(".hero-detail > span", { yPercent: 0, duration: 0.65, ease }, 0.77)
+      .to(".hero-actions > *", { y: 0, opacity: 1, duration: 0.57, stagger: 0.08, ease }, 0.88)
+      .call(() => { lenis.start(); ScrollTrigger.refresh(); }, [], 0.94);
+  }
+
+  function loadFrames() {
+    const thisBatch = ++batch;
+    frames = [];
+    const folder = mobile.matches ? "mobile" : "desktop";
+    const started = performance.now();
+    let next = 0;
+    let loaded = 0;
+    let failures = 0;
+
+    function takeNext() {
+      if (thisBatch !== batch || next >= frameCount) return;
+      const index = next++;
+      const frame = new Image();
+
+      function advance(success: boolean) {
+        if (thisBatch !== batch) return;
+        if (success) {
+          frames[index] = frame;
+          loaded++;
+          draw();
+        } else {
+          failures++;
+        }
+        if (!ready) {
+          gsap.to(progress, { value: Math.min(98, 7 + loaded / frameCount * 94), duration: 0.2, overwrite: true, onUpdate: displayPercent });
+          if (loaded + failures === frameCount) {
+            window.clearTimeout(endWait);
+            endWait = window.setTimeout(begin, Math.max(0, 980 - (performance.now() - started)));
+          }
+        }
+        takeNext();
+      }
+
+      frame.onload = () => advance(true);
+      frame.onerror = () => advance(false);
+      frame.src = `/hero/${folder}/f-${String(index + 1).padStart(3, "0")}.webp`;
+    }
+
+    for (let worker = 0; worker < (mobile.matches ? 5 : 7); worker++) takeNext();
+  }
+
+  hero.dataset.motion = "true";
+  if (preloading) {
+    loader.hidden = false;
+    lenis.stop();
+    gsap.set(".hero-media", { clipPath: "inset(0 0 100% 0)" });
+    gsap.set(".hero-header", { yPercent: -110 });
+    gsap.set(".hero-line > span, .hero-detail > span", { yPercent: 110 });
+    gsap.set(".hero-actions > *", { y: 22, opacity: 0 });
+  }
+
+  document.documentElement.classList.remove("motion-preflight", "motion-boot");
+
+  const scrub = gsap.timeline({ paused: true })
+    .to(playhead, { frame: frameCount - 1, ease: "none", duration: 1, onUpdate: draw })
+    .to({}, { duration: 0.22 });
+  ScrollTrigger.create({ animation: scrub, trigger: hero, start: "top top", end: "bottom bottom", scrub: 0.14 });
+
+  let endWait = preloading ? window.setTimeout(begin, 2900) : undefined;
+  const preloadNearby = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    loadFrames();
+    mobile.addEventListener("change", loadFrames);
+    preloadNearby.disconnect();
+  }, { rootMargin: "35% 0px" });
+
+  if (preloading) {
+    loadFrames();
+    mobile.addEventListener("change", loadFrames);
+  } else {
+    preloadNearby.observe(hero);
+  }
+  ScrollTrigger.refresh();
+
+  return () => {
+    batch++;
+    window.clearTimeout(endWait);
+    preloadNearby.disconnect();
+    mobile.removeEventListener("change", loadFrames);
+    gsap.killTweensOf(progress);
+    intro?.revert();
+    loader.hidden = true;
+    delete hero.dataset.motion;
+    delete canvas.dataset.drawn;
+    gsap.set(".hero-media, .hero-header, .hero-line > span, .hero-detail > span, .hero-actions > *", { clearProps: "all" });
+  };
+}
